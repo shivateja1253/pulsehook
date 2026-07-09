@@ -1,0 +1,31 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pulsehook
+      POSTGRES_PASSWORD: pulsehook
+      POSTGRES_DB: pulsehook
+    ports:
+      - "5432:5432"
+    volumes:
+      - pulsehook_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulsehook"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pulsehook:pulsehook@db:5432/pulsehook
+    ports:
+      - "8000:8000"
+
+volumes:
+  pulsehook_pgdata:

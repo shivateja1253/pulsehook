@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseHook Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --panel-border: #22262f;
+    --text: #e6e8eb;
+    --muted: #8b93a1;
+    --accent: #6ee7b7;
+    --accent-dim: #2a4a3d;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --blue: #60a5fa;
+    --mono: 'SF Mono', Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 {
+    font-size: 18px;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  header h1 span { color: var(--accent); }
+  #conn-status {
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .dot.ok { background: var(--accent); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 20px;
+    padding: 20px 28px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 20px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 14px 0;
+  }
+  label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 10px 0 4px;
+  }
+  input, textarea {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: var(--mono);
+  }
+  textarea { resize: vertical; min-height: 70px; }
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 6px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #08120d;
+    margin-top: 14px;
+    width: 100%;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-small {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    font-size: 11px;
+    padding: 4px 9px;
+  }
+  .btn-small:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-small:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .sub-row {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--panel-border);
+    font-size: 12px;
+  }
+  .sub-row:last-child { border-bottom: none; }
+  .sub-url { font-family: var(--mono); color: var(--text); word-break: break-all; }
+  .sub-meta { color: var(--muted); margin-top: 3px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    text-align: left;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--panel-border);
+    font-family: var(--mono);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .badge.succeeded { background: var(--accent-dim); color: var(--accent); }
+  .badge.pending { background: #2b3040; color: var(--blue); }
+  .badge.delivering { background: #3a3120; color: var(--yellow); }
+  .badge.failed { background: #3a2323; color: var(--red); }
+  .badge.dead_letter { background: #3a2323; color: var(--red); }
+
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .filter-group { display: flex; gap: 6px; }
+  .filter-btn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--muted);
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+  .filter-btn.active { border-color: var(--accent); color: var(--accent); }
+
+  .empty { color: var(--muted); font-size: 12px; padding: 20px 0; text-align: center; }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-left: 3px solid var(--accent);
+    padding: 10px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: all 0.25s ease;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { border-left-color: var(--red); }
+  .secret-box {
+    margin-top: 10px;
+    background: #0d0f14;
+    border: 1px dashed var(--yellow);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--yellow);
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pulse<span>Hook</span> Dashboard</h1>
+  <div id="conn-status"><span class="dot" id="dot"></span><span id="conn-text">connecting...</span></div>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="panel">
+      <h2>API endpoint</h2>
+      <input id="api-base" value="" placeholder="http://localhost:8000" />
+    </div>
+
+    <div class="panel">
+      <h2>New subscription</h2>
+      <label>Target URL</label>
+      <input id="sub-url" placeholder="https://example.com/webhooks/pulsehook" />
+      <label>Event types</label>
+      <input id="sub-types" placeholder="* or order.created,order.refunded" value="*" />
+      <button class="btn-primary" onclick="createSubscription()">Register endpoint</button>
+      <div id="secret-display"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Subscriptions</h2>
+      <div id="sub-list"><div class="empty">Loading...</div></div>
+    </div>
+
+    <div class="panel">
+      <h2>Send test event</h2>
+      <label>Event type</label>
+      <input id="evt-type" placeholder="order.created" value="order.created" />
+      <label>Payload (JSON)</label>
+      <textarea id="evt-payload">{"order_id": 123}</textarea>
+      <label>Idempotency key</label>
+      <input id="evt-key" placeholder="auto-generated if left blank" />
+      <button class="btn-primary" onclick="submitEvent()">Fire event</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <div class="toolbar">
+        <h2 style="margin:0">Deliveries</h2>
+        <div class="filter-group" id="filters">
+          <button class="filter-btn active" data-status="">all</button>
+          <button class="filter-btn" data-status="pending">pending</button>
+          <button class="filter-btn" data-status="delivering">delivering</button>
+          <button class="filter-btn" data-status="succeeded">succeeded</button>
+          <button class="filter-btn" data-status="failed">failed</button>
+          <button class="filter-btn" data-status="dead_letter">dead letter</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Event</th>
+            <th>Subscription</th>
+            <th>Attempts</th>
+            <th>Last response</th>
+            <th>Next attempt</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="delivery-rows">
+          <tr><td colspan="7" class="empty">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let apiBase = (document.getElementById('api-base').value || window.location.origin).replace(/\/$/, '');
+let currentFilter = '';
+let subsCache = {};
+
+document.getElementById('api-base').addEventListener('change', (e) => {
+  apiBase = (e.target.value || window.location.origin).replace(/\/$/, '');
+  refreshAll();
+});
+
+document.getElementById('filters').addEventListener('click', (e) => {
+  if (!e.target.dataset.status && e.target.dataset.status !== '') return;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  e.target.classList.add('active');
+  currentFilter = e.target.dataset.status;
+  loadDeliveries();
+});
+
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' error' : '');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(apiBase + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || `${res.status} ${res.statusText}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function checkHealth() {
+  const dot = document.getElementById('dot');
+  const text = document.getElementById('conn-text');
+  try {
+    await api('/health');
+    dot.classList.add('ok');
+    text.textContent = 'connected';
+  } catch (e) {
+    dot.classList.remove('ok');
+    text.textContent = 'disconnected';
+  }
+}
+
+async function loadSubscriptions() {
+  const el = document.getElementById('sub-list');
+  try {
+    const subs = await api('/subscriptions');
+    subsCache = {};
+    subs.forEach(s => subsCache[s.id] = s);
+    if (subs.length === 0) {
+      el.innerHTML = '<div class="empty">No subscriptions yet</div>';
+      return;
+    }
+    el.innerHTML = subs.map(s => `
+      <div class="sub-row">
+        <div class="sub-url">${escapeHtml(s.target_url)}</div>
+        <div class="sub-meta">types: ${escapeHtml(s.event_types)} · ${s.is_active ? 'active' : 'inactive'} · id: ${s.id.slice(0,8)}</div>
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="empty">Could not load subscriptions — ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function createSubscription() {
+  const target_url = document.getElementById('sub-url').value.trim();
+  const event_types = document.getElementById('sub-types').value.trim() || '*';
+  if (!target_url) { showToast('Enter a target URL', true); return; }
+  try {
+    const sub = await api('/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify({ target_url, event_types }),
+    });
+    document.getElementById('secret-display').innerHTML =
+      `<div class="secret-box">Secret (shown once): ${escapeHtml(sub.secret)}</div>`;
+    document.getElementById('sub-url').value = '';
+    showToast('Subscription registered');
+    loadSubscriptions();
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+async function submitEvent() {
+  const event_type = document.getElementById('evt-type').value.trim();
+  const rawPayload = document.getElementById('evt-payload').value.trim();
+  let key = document.getElementById('evt-key').value.trim();
+  if (!key) key = event_type + '-' + Date.now();
+  if (!event_type) { showToast('Enter an event type', true); return; }
+  let payload;
+  try {
+    payload = JSON.parse(rawPayload || '{}');
+  } catch (e) {
+    showToast('Payload must be valid JSON', true);
+    return;
+  }
+  try {
+    await api('/events', {
+      method: 'POST',
+      body: JSON.stringify({ event_type, payload, idempotency_key: key }),
+    });
+    showToast('Event fired — fanning out to subscribers');
+    document.getElementById('evt-key').value = '';
+    setTimeout(loadDeliveries, 500);
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+async function loadDeliveries() {
+  const tbody = document.getElementById('delivery-rows');
+  try {
+    const qs = currentFilter ? `?status=${currentFilter}` : '';
+    const deliveries = await api('/deliveries' + qs);
+    if (deliveries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">No deliveries yet — fire a test event</td></tr>';
+      return;
+    }
+    tbody.innerHTML = deliveries.map(d => {
+      const sub = subsCache[d.subscription_id];
+      const subLabel = sub ? shorten(sub.target_url) : d.subscription_id.slice(0, 8);
+      const canReplay = d.status === 'failed' || d.status === 'dead_letter';
+      return `
+        <tr>
+          <td><span class="badge ${d.status}">${d.status.replace('_',' ')}</span></td>
+          <td title="${d.event_id}">${d.event_id.slice(0,8)}</td>
+          <td title="${escapeHtml(sub ? sub.target_url : '')}">${escapeHtml(subLabel)}</td>
+          <td>${d.attempt_count}</td>
+          <td>${d.last_response_status ?? (d.last_error ? 'error' : '—')}</td>
+          <td>${formatTime(d.next_attempt_at)}</td>
+          <td>${canReplay ? `<button class="btn-small" onclick="replay('${d.id}', this)">replay</button>` : ''}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty">Could not load deliveries — ${escapeHtml(e.message)}</td></tr>`;
+  }
+}
+
+async function replay(id, btn) {
+  btn.disabled = true;
+  btn.textContent = '...';
+  try {
+    await api(`/deliveries/${id}/replay`, { method: 'POST' });
+    showToast('Delivery requeued');
+    loadDeliveries();
+  } catch (e) {
+    showToast(e.message, true);
+    btn.disabled = false;
+    btn.textContent = 'replay';
+  }
+}
+
+function shorten(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname + u.pathname;
+  } catch { return url; }
+}
+function formatTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString();
+}
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str ?? '';
+  return div.innerHTML;
+}
+
+async function refreshAll() {
+  await checkHealth();
+  await loadSubscriptions();
+  await loadDeliveries();
+}
+
+refreshAll();
+setInterval(refreshAll, 3000);
+</script>
+
+</body>
+</html>
